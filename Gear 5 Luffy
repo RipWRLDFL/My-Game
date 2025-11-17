@@ -1,0 +1,1396 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Gomu Gomu no Nika: Gear 5 Combat Arena</title>
+    
+<script src="https://cdn.tailwindcss.com"></script>
+    
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    
+<script src="https://cdnjs.cloudflare.com/ajax/libs/cannon.js/0.6.2/cannon.min.js"></script>
+    
+<script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;700&display=swap');
+        body {
+            margin: 0;
+            overflow: hidden;
+            font-family: 'Inter', sans-serif;
+            background-color: #1a1a2e;
+            cursor: default;
+        }
+        #scene-container {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            pointer-events: all;
+        }
+        /* CRITICAL: Ensure the Three.js canvas element itself fills its container */
+        #scene-container canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+        .ui-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            display: flex;
+            flex-direction: column;
+            justify-content: flex-end;
+            align-items: center;
+            z-index: 10;
+        }
+        .message-box {
+            background-color: rgba(255, 255, 255, 0.95);
+            color: #1a1a2e;
+            padding: 1.5rem 2.5rem;
+            border-radius: 1rem;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+            text-align: center;
+            margin-bottom: 2rem;
+            pointer-events: auto;
+            max-width: 90%;
+            opacity: 0;
+            transform: translateY(20px);
+            transition: opacity 0.3s, transform 0.3s;
+        }
+        .skill-button {
+            pointer-events: auto;
+            transition: all 0.1s ease-in-out;
+        }
+        .skill-button:hover {
+            transform: translateY(-2px) scale(1.05);
+            box-shadow: 0 4px 15px rgba(255, 255, 255, 0.6);
+        }
+        .skill-button:active {
+            transform: translateY(0) scale(0.98);
+            background-color: #f7b731;
+        }
+        /* Custom styles for HP bars */
+        .hp-bar-container {
+            position: absolute;
+            width: 60px;
+            height: 10px;
+            background-color: #555;
+            border-radius: 2px;
+            border: 1px solid black;
+            overflow: hidden;
+            pointer-events: none;
+            transition: opacity 0.3s;
+        }
+        .hp-bar {
+            height: 100%;
+            background-color: #e74c3c; /* Devil Red for HP */
+            transition: width 0.3s;
+        }
+        .dead-enemy {
+            opacity: 0;
+        }
+        .start-menu {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background-color: rgba(0, 0, 0, 0.9);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 20;
+            pointer-events: auto;
+            color: #f5f5f5;
+        }
+        /* Ensure the control panel sits above the canvas but below the start menu initially */
+        #controls-panel {
+            pointer-events: auto; /* Always clickable */
+        }
+    </style>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        'nika-white': '#f5f5f5',
+                        'haki-black': '#34495e',
+                        'lightning-yellow': '#ffeb3b',
+                        'devil-red': '#e74c3c',
+                    }
+                }
+            }
+        }
+    </script>
+</head>
+<body>
+    <div id="scene-container"></div>
+
+    
+<div id="start-menu" class="start-menu">
+        <h1 class="text-6xl font-extrabold text-nika-white mb-4 shadow-lg">Gomu Gomu no Nika</h1>
+        <h2 class="text-3xl font-semibold text-lightning-yellow mb-8">Gear 5 Combat Arena</h2>
+        <button id="start-button" onclick="startGame()" class="px-10 py-4 bg-devil-red text-nika-white text-xl font-bold rounded-full shadow-2xl hover:bg-pink-600 transition duration-300 transform hover:scale-105">
+            Start Game
+        </button>
+        <div class="mt-12 text-center text-gray-400 text-sm">
+            <p>Controls: WASD (Move) | SPACE (Jump/Fusen)</p>
+            <p>Camera: Right-Click Drag</p>
+            <p class="mt-4 text-nika-white font-mono">Q, E, R, F, G for Special Skills!</p>
+        </div>
+    </div>
+    
+    
+<div class="ui-overlay">
+        
+        
+<div class="absolute top-0 left-0 p-4 w-full md:w-auto flex flex-col items-start space-y-2">
+            
+<div id="scoreboard-ui" class="bg-haki-black p-3 rounded-xl shadow-2xl text-nika-white text-sm font-mono opacity-90 pointer-events-auto">
+                <h3 class="font-bold text-lightning-yellow mb-1">Scoreboard</h3>
+                <p>Kills: <span id="stat-kills">0</span></p>
+                <p>Buildings: <span id="stat-buildings">0</span></p>
+                <p>Points: <span id="stat-points">0</span></p>
+                <p>Deaths: <span id="stat-deaths">0</span></p>
+            </div>
+
+            
+<div id="player-hp-ui" class="bg-haki-black p-2 rounded-lg shadow-2xl text-nika-white text-sm font-mono opacity-80 pointer-events-auto">
+                Luffy HP: <span id="player-current-hp">100</span> / 100
+            </div>
+        </div>
+
+        
+<div id="message-box" class="message-box hidden">
+            <h2 class="text-2xl font-bold mb-2" id="message-title"></h2>
+            <p id="message-content"></p>
+        </div>
+
+        
+<div id="controls-panel" class="bg-haki-black p-4 md:p-6 rounded-t-2xl shadow-2xl flex flex-wrap justify-center gap-3 md:gap-4 mb-4 transition duration-500">
+            <div class="text-nika-white text-center w-full mb-2 font-mono text-sm">
+                <span class="font-bold text-lg text-lightning-yellow">Movement: WASD | Jump: SPACE | Camera: Right-Click Drag</span>
+            </div>
+            <button class="skill-button bg-nika-white text-haki-black px-4 py-2 rounded-lg font-bold shadow-md hover:bg-gray-200" onclick="performSkill('Gigant')">
+                Q: Gigant (巨人)
+            </button>
+            <button class="skill-button bg-devil-red text-nika-white px-4 py-2 rounded-lg font-bold shadow-md hover:bg-pink-600" onclick="performSkill('BajrangGun')">
+                E: Bajrang Gun (猿神銃)
+            </button>
+            <button class="skill-button bg-nika-white text-haki-black px-4 py-2 rounded-lg font-bold shadow-md hover:bg-gray-200" onclick="performSkill('MoguraPistol')">
+                R: Mogura Pistol (モグラ銃)
+            </button>
+            <button class="skill-button bg-blue-500 text-nika-white px-4 py-2 rounded-lg font-bold shadow-md hover:bg-blue-700" onclick="performSkill('RainLightning')">
+                F: Rain Lightning (雷雨)
+            </button>
+            <button class="skill-button bg-nika-white text-haki-black px-4 py-2 rounded-lg font-bold shadow-md hover:bg-gray-200" onclick="performSkill('StarGun')">
+                G: Star Gun (白星銃)
+            </button>
+        </div>
+    </div>
+
+    <script type="module">
+        // Global Three.js and Cannon.js variables
+        let scene, camera, renderer;
+        let world, playerBody, playerMesh;
+        let groundMesh; 
+        let hakiFistMesh; 
+        let ambientLight; 
+        let directionalLight; 
+        let originalSceneBackground;
+        let originalAmbientIntensity;
+        let enemies = []; 
+        let buildings = []; 
+        let cars = []; 
+        let keyState = {};
+        const playerSpeed = 5;
+        const jumpVelocity = 8;
+        let isJumping = false;
+        let lightningGroup;
+        
+        let isGameActive = false; 
+        let isSkillActive = false;
+        let isCutsceneActive = false; 
+        
+        // --- NEW: Global array for active particles ---
+        let gameParticles = []; 
+
+        // Player Stats
+        let playerMaxHP = 100;
+        let playerCurrentHP = 100;
+        const playerInitialScale = 0.5;
+
+        // Scoreboard Stats
+        let stats = {
+            kills: 0,
+            buildingsDestroyed: 0,
+            points: 0,
+            deaths: 0,
+            enemyValue: 10,
+            buildingValue: 5,
+            carValue: 20, 
+        };
+
+        // Camera Control Variables
+        let isRightMouseDown = false;
+        let previousMousePosition = { x: 0, y: 0 };
+        const cameraDistance = 15;
+        let cameraAngle = Math.PI / 2;
+        let cameraHeight = Math.PI * 0.4;
+
+        // --- GAME START LOGIC ---
+        window.startGame = function() {
+            isGameActive = true;
+            document.getElementById('start-menu').style.display = 'none';
+            showMessage("Game Started!", "Welcome to Gear 5 Mode! Crush the city!", 4000);
+            animate();
+        }
+
+        // Utility to display in-game messages
+        function showMessage(title, content, duration = 3000) {
+            const box = document.getElementById('message-box');
+            document.getElementById('message-title').textContent = title;
+            document.getElementById('message-content').textContent = content;
+
+            box.classList.remove('hidden');
+            gsap.to(box, { opacity: 1, y: 0, duration: 0.3 });
+
+            setTimeout(() => {
+                gsap.to(box, { opacity: 0, y: 20, duration: 0.3, onComplete: () => {
+                    box.classList.add('hidden');
+                }});
+            }, duration);
+        }
+
+        // --- ROAD CREATION ---
+        function createRoad(x, z, width, depth) {
+            const roadGeometry = new THREE.PlaneGeometry(width, depth);
+            const roadMaterial = new THREE.MeshStandardMaterial({ color: 0x222222, roughness: 0.8 });
+            const roadMesh = new THREE.Mesh(roadGeometry, roadMaterial);
+            roadMesh.position.set(x, 0.01, z); 
+            roadMesh.rotation.x = -Math.PI / 2;
+            roadMesh.receiveShadow = true;
+            scene.add(roadMesh);
+        }
+
+        // --- CAR CREATION (Updated with Wheels) ---
+        function createCar(x, z, speed, color = 0x5dade2) { 
+            const carGroup = new THREE.Group();
+            const carWidth = 3;
+            const carHeight = 1.5;
+            const carDepth = 5;
+            const wheelRadius = 0.5;
+            const wheelThickness = carWidth * 0.4;
+
+            // Chassis Mesh
+            const chassisGeo = new THREE.BoxGeometry(carWidth, carHeight, carDepth);
+            const chassisMat = new THREE.MeshStandardMaterial({ color: color, metalness: 0.3, roughness: 0.5 });
+            const chassis = new THREE.Mesh(chassisGeo, chassisMat);
+            chassis.position.set(0, 0.75, 0); 
+            chassis.castShadow = true;
+            carGroup.add(chassis);
+            
+            // Wheels Meshes
+            const wheelGeo = new THREE.CylinderGeometry(wheelRadius, wheelRadius, wheelThickness, 12);
+            const wheelMat = new THREE.MeshStandardMaterial({ color: 0x111111, roughness: 0.7 });
+            const wheelOffsetZ = carDepth / 2 - wheelRadius;
+            const wheelOffsetX = carWidth / 2 + (wheelThickness / 2) + 0.1;
+            const wheelY = wheelRadius; // Wheels sit on the ground
+
+            const wheelPositions = [
+                { x: wheelOffsetX, z: wheelOffsetZ },   // Front Right
+                { x: wheelOffsetX, z: -wheelOffsetZ },  // Back Right
+                { x: -wheelOffsetX, z: wheelOffsetZ },  // Front Left
+                { x: -wheelOffsetX, z: -wheelOffsetZ }, // Back Left
+            ];
+
+            wheelPositions.forEach(pos => {
+                const wheel = new THREE.Mesh(wheelGeo, wheelMat);
+                // Position relative to the car group's center (0, 0, 0)
+                wheel.position.set(pos.x, wheelY, pos.z); 
+                wheel.rotation.z = Math.PI / 2; // Rotate cylinder to face outward
+                wheel.castShadow = true;
+                carGroup.add(wheel);
+            });
+
+            // Physics Body - Low mass, angularFactor (0,0,0) PREVENTS ROLLING
+            const carShape = new CANNON.Box(new CANNON.Vec3(carWidth / 2, carHeight / 2, carDepth / 2));
+            const body = new CANNON.Body({ 
+                mass: 1, 
+                shape: carShape, 
+                linearDamping: 0.9, 
+                angularFactor: new CANNON.Vec3(0, 0, 0) // Prevents rolling
+            });
+            body.position.set(x, carHeight / 2 + 0.1, z);
+            body.velocity.z = speed; 
+            world.addBody(body);
+            
+            const car = {
+                mesh: carGroup, 
+                body, 
+                maxHP: 20, 
+                currentHP: 20, 
+                speed,
+                isCar: true,
+                isDestroyed: false,
+                directionZ: speed > 0 ? 1 : -1,
+            };
+            
+            carGroup.userData = car; 
+            
+            if (body.velocity.z < 0) {
+                 carGroup.rotation.y = Math.PI;
+            }
+
+            cars.push(car);
+            scene.add(carGroup);
+            return car;
+        }
+
+        // --- CAR EXPLOSION LOGIC ---
+        function explodeCar(car) {
+            if (car.isDestroyed) return;
+            
+            car.isDestroyed = true;
+            world.removeBody(car.body);
+            
+            stats.points += stats.carValue;
+            showMessage("Car CRUSHED!", `Luffy's might destroys a vehicle! +${stats.carValue} Points.`, 3000);
+            updateScoreboard();
+
+            // Explosion Flash (Point Light)
+            const explosionLight = new THREE.PointLight(0xffa500, 10, 15);
+            explosionLight.position.copy(car.mesh.position);
+            explosionLight.position.y += 2;
+            scene.add(explosionLight);
+
+            // Visual "Crush" Effect and removal
+            gsap.timeline({ onComplete: () => {
+                scene.remove(car.mesh);
+                explosionLight.dispose();
+            }})
+            .to(car.mesh.scale, { x: 2.5, y: 0.1, z: 2.5, duration: 0.1 }) // Squish
+            .to(car.mesh.children[0].material, { opacity: 0, duration: 0.2 }, "+=0.1")
+            .to(explosionLight, { intensity: 0, duration: 0.3 }, "<");
+
+            const index = cars.indexOf(car);
+            if (index > -1) {
+                cars.splice(index, 1);
+            }
+        }
+        
+        // --- Enemy Object Definition ---
+        function createEnemy(x, y, z) {
+            const enemyGeometry = new THREE.CylinderGeometry(1.5, 1.5, 6, 32);
+            const enemyMaterial = new THREE.MeshStandardMaterial({ color: 0x1c2833 });
+            const mesh = new THREE.Mesh(enemyGeometry, enemyMaterial);
+            mesh.position.set(x, y, z);
+            mesh.castShadow = true;
+            scene.add(mesh);
+
+            const enemyShape = new CANNON.Cylinder(1.5, 1.5, 6, 32);
+            const body = new CANNON.Body({ mass: 10, shape: enemyShape, linearDamping: 0.5, angularFactor: new CANNON.Vec3(0, 0, 0) });
+            body.position.set(x, y, z);
+            world.addBody(body);
+
+            const hpContainer = document.createElement('div');
+            hpContainer.className = 'hp-bar-container';
+            const hpBar = document.createElement('div');
+            hpBar.className = 'hp-bar';
+            hpContainer.appendChild(hpBar);
+            document.body.appendChild(hpContainer);
+
+
+            const enemy = { 
+                mesh, 
+                body, 
+                initialPosition: new CANNON.Vec3(x, y, z),
+                maxHP: 100,
+                currentHP: 100,
+                hpElement: hpContainer,
+                isEnemy: true
+            };
+            enemies.push(enemy);
+            return enemy;
+        }
+
+        // --- Detailed Building Creation ---
+        function createDetailedBuilding(x, z, width, height, depth, color = 0x8a6d4d, windowColor = 0x5a5a5a) {
+            const group = new THREE.Group();
+            
+            // Main Structure
+            const structureGeometry = new THREE.BoxGeometry(width, height, depth);
+            const structureMaterial = new THREE.MeshStandardMaterial({ color: color, roughness: 0.9, metalness: 0.1 });
+            const structureMesh = new THREE.Mesh(structureGeometry, structureMaterial);
+            structureMesh.position.set(x, height / 2, z);
+            structureMesh.castShadow = true;
+            group.add(structureMesh);
+
+            // Simple Windows (as placeholders)
+            const windowGeo = new THREE.BoxGeometry(width * 0.1, height * 0.08, depth * 0.01);
+            const windowMat = new THREE.MeshStandardMaterial({ color: windowColor, emissive: windowColor, emissiveIntensity: 0.2 });
+            
+            const numFloors = Math.floor(height / 5);
+            const windowsPerSide = Math.floor(width / 4);
+            
+            for (let j = 1; j <= numFloors; j++) {
+                for (let i = 0; i < windowsPerSide; i++) {
+                    const windowX = x + (i - windowsPerSide / 2) * 4 + 2;
+                    const windowY = j * 4;
+                    
+                    // Front Windows
+                    const winF = new THREE.Mesh(windowGeo, windowMat);
+                    winF.position.set(windowX, windowY, z + depth / 2 + 0.01);
+                    group.add(winF);
+                    
+                    // Back Windows
+                    const winB = new THREE.Mesh(windowGeo, windowMat);
+                    winB.position.set(windowX, windowY, z - depth / 2 - 0.01);
+                    group.add(winB);
+                }
+            }
+
+            // Physics Body
+            const buildingShape = new CANNON.Box(new CANNON.Vec3(width / 2, height / 2, depth / 2));
+            const body = new CANNON.Body({ mass: 0, shape: buildingShape });
+            body.position.set(x, height / 2, z);
+            world.addBody(body);
+
+            // Store the group for three.js and the body for cannon.js
+            const building = { 
+                mesh: group, // Use the group as the main mesh
+                body, 
+                maxHP: 50,
+                currentHP: 50,
+                isDestroyed: false,
+                isBuilding: true
+            };
+            buildings.push(building);
+            scene.add(group);
+            return building;
+        }
+
+
+        // --- Targetting Logic ---
+        function findNearestTarget() {
+            let nearestTarget = null;
+            let minDistanceSq = Infinity;
+            const playerPos = playerBody.position;
+
+            const allTargets = [
+                ...enemies.filter(e => e.currentHP > 0), 
+                ...buildings.filter(b => !b.isDestroyed),
+                ...cars.filter(c => !c.isDestroyed)
+            ];
+
+            if (allTargets.length === 0) return null;
+
+            for (const target of allTargets) {
+                const targetPos = target.body.position;
+                const dx = playerPos.x - targetPos.x;
+                const dy = playerPos.y - targetPos.y;
+                const dz = playerPos.z - targetPos.z;
+                const distanceSq = dx * dx + dy * dy + dz * dz;
+
+                if (distanceSq < minDistanceSq) {
+                    minDistanceSq = distanceSq;
+                    nearestTarget = target;
+                }
+            }
+            return nearestTarget;
+        }
+
+        // --- Custom Human Fist Geometry Creator ---
+        function createHumanFistMesh() {
+            const fistGroup = new THREE.Group();
+            const hakiMaterial = new THREE.MeshStandardMaterial({ color: 0x34495e, roughness: 0.6, metalness: 0.4 }); 
+            const scale = 0.5;
+            
+            const palmGeo = new THREE.BoxGeometry(10 * scale, 8 * scale, 10 * scale);
+            const palm = new THREE.Mesh(palmGeo, hakiMaterial);
+            palm.position.set(0, 0, 0);
+            fistGroup.add(palm);
+
+            const fingerLength = 8 * scale;
+            const fingerThickness = 2 * scale;
+            const fingerSpacing = 2.5 * scale; 
+            const fingerStart = 5 * scale; 
+
+            const fingerGeo = new THREE.BoxGeometry(fingerThickness, fingerLength * 1.5, fingerThickness);
+
+            for (let i = 0; i < 4; i++) {
+                const finger = new THREE.Mesh(fingerGeo, hakiMaterial);
+                finger.position.set(-3.5 * scale + (i * fingerSpacing), -(fingerLength * 0.75), fingerStart);
+                finger.rotation.x = Math.PI / 3;
+                fistGroup.add(finger);
+            }
+            
+            const thumbGeo = new THREE.BoxGeometry(fingerThickness * 1.5, fingerLength * 0.7, fingerThickness * 1.5);
+            const thumb = new THREE.Mesh(thumbGeo, hakiMaterial);
+            thumb.position.set(-5 * scale, -3 * scale, 0);
+            thumb.rotation.z = Math.PI / 4;
+            fistGroup.add(thumb);
+            
+            fistGroup.scale.set(4, 4, 4); 
+            fistGroup.rotation.x = Math.PI; 
+
+            fistGroup.traverse((child) => {
+                if (child.isMesh) {
+                    child.castShadow = true;
+                }
+            });
+
+            return fistGroup;
+        }
+
+        // --- MOUSE HANDLERS for Camera Control ---
+        function onMouseDown(event) {
+            if (event.button === 2) { 
+                isRightMouseDown = true;
+                previousMousePosition.x = event.clientX;
+                previousMousePosition.y = event.clientY;
+            }
+        }
+
+        function onMouseUp(event) {
+            if (event.button === 2) {
+                isRightMouseDown = false;
+            }
+        }
+
+        function onMouseMove(event) {
+            if (!isRightMouseDown || isCutsceneActive || !isGameActive) return;
+
+            const deltaX = event.clientX - previousMousePosition.x;
+            const deltaY = event.clientY - previousMousePosition.y;
+
+            cameraAngle -= deltaX * 0.005; 
+            cameraHeight += deltaY * 0.005; 
+
+            cameraHeight = Math.max(0.2, Math.min(Math.PI - 0.2, cameraHeight));
+
+            previousMousePosition.x = event.clientX;
+            previousMousePosition.y = event.clientY;
+        }
+        
+        // --- SCENE INITIALIZATION ---
+        function initScene() {
+            const container = document.getElementById('scene-container');
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color(0x333333); 
+            originalSceneBackground = scene.background.getHex(); 
+
+            camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+            camera.position.set(0, 5, 10);
+
+            renderer = new THREE.WebGLRenderer({ antialias: true });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.shadowMap.enabled = true;
+            renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+            container.appendChild(renderer.domElement);
+
+            lightningGroup = new THREE.Group();
+            scene.add(lightningGroup);
+
+
+            world = new CANNON.World();
+            world.gravity.set(0, -9.82, 0); 
+            world.broadphase = new CANNON.NaiveBroadphase();
+            world.solver.iterations = 10;
+
+            ambientLight = new THREE.AmbientLight(0xffffff, 0.5);
+            scene.add(ambientLight);
+            originalAmbientIntensity = ambientLight.intensity; 
+
+            directionalLight = new THREE.DirectionalLight(0xffffff, 1.5);
+            directionalLight.position.set(10, 50, 10); 
+            directionalLight.castShadow = true;
+            directionalLight.shadow.mapSize.width = 2048;
+            directionalLight.shadow.mapSize.height = 2048;
+            directionalLight.shadow.camera.near = 0.5;
+            directionalLight.shadow.camera.far = 250; 
+            directionalLight.shadow.camera.left = -200; 
+            directionalLight.shadow.camera.right = 200;
+            directionalLight.shadow.camera.top = 200;
+            directionalLight.shadow.camera.bottom = -200;
+            scene.add(directionalLight);
+
+            // Create Ground (400x400)
+            groundMesh = new THREE.Mesh( 
+                new THREE.PlaneGeometry(400, 400), 
+                new THREE.MeshStandardMaterial({ color: 0x6d5c60, side: THREE.DoubleSide }) 
+            );
+            groundMesh.rotation.x = -Math.PI / 2;
+            groundMesh.receiveShadow = true;
+            scene.add(groundMesh);
+
+            const groundShape = new CANNON.Plane();
+            const groundBody = new CANNON.Body({ mass: 0 });
+            groundBody.addShape(groundShape);
+            groundBody.quaternion.setFromAxisAngle(new CANNON.Vec3(1, 0, 0), -Math.PI / 2);
+            world.addBody(groundBody);
+
+            // Create Streets (Cross Pattern)
+            createRoad(0, 0, 400, 20); // Horizontal street (Z-axis travel area)
+            createRoad(0, 0, 20, 400); // Vertical street (X-axis travel area)
+
+
+            // Create Player (Luffy)
+            const playerGeometry = new THREE.SphereGeometry(playerInitialScale, 32, 32); 
+            const playerMaterial = new THREE.MeshStandardMaterial({ color: 0xf5f5f5, emissive: 0xffa500, emissiveIntensity: 0.2 });
+            playerMesh = new THREE.Mesh(playerGeometry, playerMaterial);
+            playerMesh.position.y = playerInitialScale + 0.1;
+            playerMesh.castShadow = true;
+            scene.add(playerMesh);
+
+            const playerShape = new CANNON.Sphere(playerInitialScale); 
+            const playerMass = 5;
+            playerBody = new CANNON.Body({ mass: playerMass, shape: playerShape, angularFactor: new CANNON.Vec3(0, 0, 0) });
+            playerBody.position.set(0, 5, 0);
+            world.addBody(playerBody);
+
+            playerBody.addEventListener('collide', (event) => {
+                const currentRadius = playerMesh.scale.x * playerInitialScale;
+                // Check if grounded
+                if (Math.abs(playerBody.position.y - currentRadius) < 0.1) {
+                    isJumping = false;
+                }
+
+                // --- Car Collision Check (Destruction) ---
+                const otherBody = event.body;
+                const car = cars.find(c => c.body === otherBody);
+
+                if (car) {
+                    // Check if player is enlarged (scale > 1.5) or if impact is high velocity
+                    const impactThreshold = playerMesh.scale.x > 1.5 ? 1 : 5; 
+                    const impactMagnitude = otherBody.velocity.length(); 
+
+                    if (playerMesh.scale.x > 1.5 || impactMagnitude > impactThreshold) {
+                        applyDamage(car, 100); 
+                    }
+                }
+            });
+
+            // Create Haki Fist for Cutscene
+            hakiFistMesh = createHumanFistMesh();
+            hakiFistMesh.visible = false;
+            scene.add(hakiFistMesh);
+
+
+            // Create 12 Enemies 
+            createEnemy(150, 3, 50);
+            createEnemy(-140, 3, -140);
+            createEnemy(50, 3, 150);
+            createEnemy(-160, 3, -50);
+            createEnemy(170, 3, 170);
+            createEnemy(-150, 3, -180);
+            createEnemy(180, 3, -20);
+            createEnemy(-10, 3, 190);
+            createEnemy(130, 3, -160);
+            createEnemy(-190, 3, 30);
+            createEnemy(10, 3, 10);
+            createEnemy(-10, 3, -10);
+
+            // Create 8 Detailed Destructible Buildings 
+            createDetailedBuilding(30, 30, 15, 30, 15, 0x9e9e9e); 
+            createDetailedBuilding(-20, 70, 8, 40, 8, 0x8a6d4d); 
+            createDetailedBuilding(-80, -50, 20, 20, 20, 0xb89c67); 
+            createDetailedBuilding(60, -60, 10, 50, 10, 0x4a4e69); 
+            createDetailedBuilding(80, 20, 12, 25, 12, 0x9376e3); 
+            createDetailedBuilding(-40, -10, 15, 15, 15, 0x6e9075); 
+            createDetailedBuilding(0, -80, 18, 35, 18, 0xe5e7eb); 
+            createDetailedBuilding(-70, 60, 10, 20, 10, 0xcc5555); 
+            
+            // Create Cars
+            createCar(5, 10, 8, 0x5dade2); 
+            createCar(-5, -50, 6, 0xe74c3c); 
+            createCar(15, 100, 4, 0x1abc9c); 
+            createCar(-10, -150, 7, 0xf39c12); 
+            createCar(0, 150, 5, 0x9b59b6); 
+            createCar(8, -120, 4.5, 0xffffff); 
+
+            // Event Listeners
+            document.addEventListener('keydown', (event) => { 
+                if (isGameActive) { 
+                    keyState[event.code] = true; 
+                    // Prevent default action for space, which scrolls the page
+                    if (event.code === 'Space') event.preventDefault();
+                    performSkill(event.code); // Check for Q, E, R, F, G, Space
+                } 
+            });
+            document.addEventListener('keyup', (event) => { keyState[event.code] = false; });
+            window.addEventListener('resize', onWindowResize, false);
+            
+            renderer.domElement.addEventListener('contextmenu', (e) => e.preventDefault());
+            renderer.domElement.addEventListener('mousedown', onMouseDown, false);
+            renderer.domElement.addEventListener('mouseup', onMouseUp, false);
+            renderer.domElement.addEventListener('mousemove', onMouseMove, false);
+
+            renderer.render(scene, camera); 
+        }
+
+        // Handle window resize
+        function onWindowResize() {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        }
+
+        // --- LIGHTNING EFFECT GENERATOR ---
+        function createLightningStrike(position, duration = 0.2, color = 0xffeb3b) {
+            const lightningGeometry = new THREE.ConeGeometry(0.1, 15, 6);
+            lightningGeometry.translate(0, -7.5, 0); 
+            const lightningMaterial = new THREE.MeshBasicMaterial({
+                color: color,
+                emissive: color,
+                emissiveIntensity: 5,
+                transparent: true,
+                opacity: 1,
+            });
+
+            const strike = new THREE.Mesh(lightningGeometry, lightningMaterial);
+            strike.position.copy(position);
+            strike.rotation.x = Math.PI; 
+            strike.scale.set(1, 0.01, 1); 
+
+            lightningGroup.add(strike);
+
+            gsap.timeline()
+                .to(strike.scale, { y: 1, duration: duration / 2, ease: "power2.out" })
+                .to(strike.scale, { y: 0.1, duration: duration / 2, ease: "power2.in" })
+                .to(strike.material, { opacity: 0, duration: 0.1, onComplete: () => {
+                    lightningGroup.remove(strike);
+                    strike.geometry.dispose();
+                    strike.material.dispose();
+                }}, `-=${duration / 2}`);
+        }
+        
+        // --- FIRE EXPLOSION EFFECT FOR BAJRANG GUN ---
+        function createFireExplosion(position) {
+            // 1. Point Light for visual flash and fire color
+            const fireColor = 0xff4500; // Orange-Red
+            
+            const explosionLight = new THREE.PointLight(fireColor, 30, 60);
+            explosionLight.position.copy(position);
+            explosionLight.position.y += 5;
+            scene.add(explosionLight);
+
+            // 2. Mesh for visual fire/shockwave (using a simple sphere)
+            const fireGeo = new THREE.SphereGeometry(1, 16, 16);
+            const fireMat = new THREE.MeshBasicMaterial({ color: fireColor, transparent: true, opacity: 1, side: THREE.DoubleSide });
+            const fireMesh = new THREE.Mesh(fireGeo, fireMat);
+            fireMesh.position.copy(position);
+            fireMesh.position.y += 0.5;
+            fireMesh.scale.set(1, 1, 1); // Start size
+            scene.add(fireMesh);
+
+            // GSAP timeline for the explosion visual effect
+            gsap.timeline()
+                .to(fireMesh.scale, { x: 25, y: 12, z: 25, duration: 0.3, ease: "power2.out" }) // Rapid expansion/flattening
+                .to(fireMesh.material, { opacity: 0, duration: 0.4 }, "-=0.1")
+                .to(explosionLight, { intensity: 0, duration: 0.7, onComplete: () => {
+                    // Cleanup
+                    scene.remove(fireMesh);
+                    scene.remove(explosionLight);
+                    fireMesh.geometry.dispose();
+                    fireMesh.material.dispose();
+                    explosionLight.dispose();
+                }}, "<");
+        }
+
+        // --- NEW: PARTICLE EXPLOSION SYSTEM (3D) ---
+
+        function createImpactParticle(position, color, speed) {
+            // Use a simple low-poly sphere for performance
+            const particleGeometry = new THREE.SphereGeometry(0.3, 8, 8);
+            const particleMaterial = new THREE.MeshBasicMaterial({ color: color, transparent: true, opacity: 1 });
+            const mesh = new THREE.Mesh(particleGeometry, particleMaterial);
+            mesh.position.copy(position);
+
+            // Randomize velocity direction
+            const angleX = Math.random() * 2 * Math.PI;
+            const angleZ = Math.random() * Math.PI / 2; // Keep it mostly upward/horizontal
+            const velocity = speed + (Math.random() * 2);
+
+            // Convert spherical coordinates to Cartesian velocity
+            const particle = {
+                mesh: mesh,
+                vx: Math.sin(angleZ) * Math.cos(angleX) * velocity,
+                vy: Math.cos(angleZ) * velocity + 5, // Extra upward kick
+                vz: Math.sin(angleZ) * Math.sin(angleX) * velocity,
+                life: 0,
+                maxLife: 60, // 1 second lifetime (60 frames)
+            };
+
+            scene.add(mesh);
+            gameParticles.push(particle);
+        }
+
+        function createExplosionParticles(position, count = 60) {
+            const colors = [0xFF4500, 0xFFA500, 0xFFD700, 0xFF0000]; // Fire colors
+            for (let i = 0; i < count; i++) {
+                const color = colors[Math.floor(Math.random() * colors.length)];
+                createImpactParticle(position, color, 4);
+            }
+        }
+        
+        function updateParticles(dt) {
+            const gravity = -9.82; // Cannon's gravity
+
+            for (let i = gameParticles.length - 1; i >= 0; i--) {
+                const p = gameParticles[i];
+
+                // Apply forces (basic Euler integration)
+                p.vy += gravity * dt * 0.2; // Apply gravity (scaled down for floaty fire)
+                
+                // Update position
+                p.mesh.position.x += p.vx * dt;
+                p.mesh.position.y += p.vy * dt;
+                p.mesh.position.z += p.vz * dt;
+
+                // Apply drag/friction
+                p.vx *= 0.98;
+                p.vy *= 0.99;
+                p.vz *= 0.98;
+
+                // Decay life
+                p.life++;
+                const lifeRatio = p.life / p.maxLife;
+
+                // Fade out
+                p.mesh.material.opacity = 1 - lifeRatio; 
+                
+                // Shrink 
+                const scale = 1 - lifeRatio;
+                p.mesh.scale.set(scale, scale, scale);
+
+                // Remove dead particles or particles below the ground
+                if (p.life >= p.maxLife || p.mesh.position.y < 0.1) {
+                    scene.remove(p.mesh);
+                    p.mesh.geometry.dispose();
+                    p.mesh.material.dispose();
+                    gameParticles.splice(i, 1);
+                }
+            }
+        }
+
+        // --- END PARTICLE SYSTEM ---
+
+
+        // --- SCOREBOARD UPDATE ---
+        function updateScoreboard() {
+            document.getElementById('stat-kills').textContent = stats.kills;
+            document.getElementById('stat-buildings').textContent = stats.buildingsDestroyed;
+            document.getElementById('stat-points').textContent = stats.points;
+            document.getElementById('stat-deaths').textContent = stats.deaths;
+        }
+
+        // --- DAMAGE APPLICATION (Updated for scoring) ---
+        function applyDamage(target, damage) {
+            if (!target || !isGameActive) return;
+
+            target.currentHP -= damage;
+            
+            if (target.currentHP <= 0) {
+                target.currentHP = 0;
+                
+                if (target.isBuilding && !target.isDestroyed) { 
+                    target.isDestroyed = true;
+                    stats.buildingsDestroyed++;
+                    stats.points += stats.buildingValue;
+                    showMessage("CRASH!", `Building destroyed! +${stats.buildingValue} Points.`, 3000);
+                    
+                    world.removeBody(target.body); 
+                    gsap.to(target.mesh.scale, { y: 0.1, duration: 0.5, ease: "power1.in", onComplete: () => {
+                        scene.remove(target.mesh);
+                    }});
+
+                } else if (target.isEnemy) { 
+                    if (target.currentHP === 0) { 
+                        stats.kills++;
+                        stats.points += stats.enemyValue;
+                        showMessage("KO!", `Enemy defeated! +${stats.enemyValue} Points.`, 3000);
+                    }
+                    target.body.position.y = -100;
+                    target.hpElement.classList.add('dead-enemy');
+                } else if (target.isCar) {
+                    explodeCar(target);
+                }
+                updateScoreboard();
+            }
+        }
+        
+        // --- NEW SKILL: LIGHTNING RAIN IMPLEMENTATION ---
+        function performLightningRain(targetPosition) {
+            const blueColor = 0x1e90ff; 
+            const damageRadius = 40;
+            const strikeCount = 30; 
+
+            for (let i = 0; i < strikeCount; i++) {
+                const strikeX = targetPosition.x + (Math.random() - 0.5) * damageRadius * 2;
+                const strikeZ = targetPosition.z + (Math.random() - 0.5) * damageRadius * 2;
+                const strikePos = new THREE.Vector3(strikeX, 0, strikeZ);
+                
+                const delay = Math.random() * 1.5;
+
+                gsap.to({}, { 
+                    duration: 0.1, 
+                    delay: delay, 
+                    onComplete: () => {
+                        createLightningStrike(strikePos, 0.2, blueColor);
+                    } 
+                });
+            }
+
+            // AOE Damage Application
+            const allTargets = [...enemies, ...buildings, ...cars].filter(t => t.currentHP > 0 && !t.isDestroyed);
+            allTargets.forEach(target => {
+                const targetPos = target.body.position;
+                const dx = targetPosition.x - targetPos.x;
+                const dz = targetPosition.z - targetPos.z;
+                const distance = Math.sqrt(dx * dx + dz * dz);
+
+                if (distance < damageRadius) {
+                    let baseDamage = 20; 
+                    if (target.isCar) baseDamage = 100; 
+                    applyDamage(target, baseDamage);
+                }
+            });
+        }
+        // --- END NEW SKILL ---
+
+        // --- SKILL IMPLEMENTATION ---
+        window.performSkill = function(keyOrButton) {
+            if (isCutsceneActive || !isGameActive) return;
+
+            const target = findNearestTarget();
+            
+            if (!target && keyOrButton !== 'KeyQ' && keyOrButton !== 'Gigant' && keyOrButton !== 'Space' && keyOrButton !== 'KeyF' && keyOrButton !== 'RainLightning') {
+                showMessage("No Target Found", "You need a living enemy, building, or car to target!", 2000);
+                return;
+            }
+
+            const targetBody = target ? target.body : null;
+            const targetPosition = targetBody ? new THREE.Vector3().copy(targetBody.position) : new THREE.Vector3().copy(playerBody.position); 
+            let lightningPos = new THREE.Vector3(targetPosition.x, 20, targetPosition.z); 
+
+            let skillName = '';
+            
+            if (keyOrButton === 'KeyQ' || keyOrButton === 'Gigant') {
+                skillName = 'Gomu Gomu no Gigant';
+                
+                const targetScale = playerMesh.scale.x > playerInitialScale ? playerInitialScale : 4;
+                const newRadius = playerInitialScale * targetScale;
+                const newMass = targetScale > playerInitialScale ? 30 : 5;
+                const requiredY = newRadius + 0.1;
+
+                gsap.to(playerMesh.scale, { x: targetScale, y: targetScale, z: targetScale, duration: 0.5, ease: "elastic.out(1, 0.5)" });
+                
+                playerBody.mass = newMass; 
+                playerBody.position.y = Math.max(playerBody.position.y, requiredY); 
+
+                const playerShape = new CANNON.Sphere(newRadius);
+                
+                playerBody.shapes = [];
+                playerBody.shapeOffsets = [];
+                playerBody.shapeOrientations = [];
+
+                playerBody.addShape(playerShape);
+
+                playerBody.updateMassProperties();
+                playerBody.wakeUp(); 
+
+                showMessage(skillName, `Luffy ${targetScale > playerInitialScale ? 'expands to giant size' : 'shrinks back down'}!`, 4000);
+
+            }
+            else if (keyOrButton === 'KeyE' || keyOrButton === 'BajrangGun') {
+                // BAJRANG GUN - Cinematic
+                skillName = 'Gomu Gomu no Bajrang Gun';
+                isSkillActive = true; 
+                isCutsceneActive = true; 
+
+                const impactY = targetPosition.y + 5; 
+                const startY = impactY + 50; 
+
+                hakiFistMesh.position.set(targetPosition.x, startY, targetPosition.z);
+                hakiFistMesh.visible = true; 
+
+                gsap.timeline({
+                    onComplete: () => {
+                        isCutsceneActive = false;
+                        isSkillActive = false;
+                        playerBody.position.copy(playerMesh.position);
+                        hakiFistMesh.visible = false; 
+                    }
+                })
+                .to(camera.position, {
+                    x: targetPosition.x + 15, 
+                    y: targetPosition.y + 20, 
+                    z: targetPosition.z + 15, 
+                    duration: 1.5, 
+                    ease: "power2.inOut",
+                    onUpdate: () => { camera.lookAt(targetPosition.x, targetPosition.y + 3, targetPosition.z); }
+                })
+                .add(() => {
+                    showMessage("Bajrang Gun!", "A giant Haki-infused fist descends SLOWLY!", 2000);
+                }, "<0.5")
+                .to(hakiFistMesh.position, {
+                    y: impactY, 
+                    duration: 3.0, 
+                    ease: "power1.in",
+                    onStart: () => {
+                        applyDamage(target, 50);
+                        if (target.isEnemy) {
+                            const impulseStrength = 100;
+                            targetBody.applyImpulse(new CANNON.Vec3(0, impulseStrength, 0), targetBody.position);
+                        } else if (target.isCar) {
+                            explodeCar(target);
+                        }
+                    },
+                    onComplete: () => { // <--- CRITICAL FIX: Explosion triggers here
+                        createFireExplosion(hakiFistMesh.position);
+                        createExplosionParticles(hakiFistMesh.position, 60); 
+                    }
+                }); 
+                // Removed the unreliable .add() call
+            }
+            else if (keyOrButton === 'KeyR' || keyOrButton === 'MoguraPistol') {
+                skillName = 'Gomu Gomu no Mogura Pistol';
+                const strikePos = new THREE.Vector3().copy(playerBody.position);
+                strikePos.y = 0;
+                lightningPos.y = 5; 
+
+                const direction = new CANNON.Vec3(targetPosition.x - playerBody.position.x, 0, targetPosition.z - playerBody.position.z);
+                direction.normalize();
+                const perpendicularDirection = new CANNON.Vec3(direction.z, 0, -direction.x); 
+
+                gsap.timeline()
+                    .add(() => createLightningStrike(strikePos, 0.3))
+                    .add(() => {
+                        createLightningStrike(lightningPos, 0.2); 
+                        const damage = target.isCar ? 20 : 10;
+                        applyDamage(target, damage);
+
+                        if (target.isEnemy) {
+                            const impulseStrength = 20; 
+                            targetBody.applyImpulse(new CANNON.Vec3(perpendicularDirection.x * impulseStrength, 5, perpendicularDirection.z * impulseStrength), targetBody.position);
+                        }
+                    });
+
+                showMessage(skillName, "A tendril bursts from the ground to strike the opponent!", 4000);
+            }
+            else if (keyOrButton === 'KeyF' || keyOrButton === 'RainLightning') {
+                // THUNDER SHOWER - Cinematic
+                skillName = 'Gomu Gomu no Thunder Shower';
+                isSkillActive = true; 
+                isCutsceneActive = true; 
+                
+                const originalBgColor = new THREE.Color(originalSceneBackground);
+                
+                gsap.timeline({
+                    onComplete: () => {
+                        // Restore environment settings after cutscene
+                        ambientLight.intensity = originalAmbientIntensity;
+                        scene.background = new THREE.Color(originalBgColor);
+                        isCutsceneActive = false;
+                        isSkillActive = false;
+                    }
+                })
+                .to(ambientLight, { intensity: 0.1, duration: 1.5 })
+                .to(scene.background, { r: 0.05, g: 0.05, b: 0.1, duration: 1.5 }, "<") 
+                .to(camera.rotation, { z: 0.05, duration: 0.3, yoyo: true, repeat: 1, ease: "power1.inOut" }, "<") 
+
+                .add(() => {
+                    showMessage(skillName, "Thunder Shower incoming! Blue lightning strikes the area!", 5000);
+                    performLightningRain(targetPosition); 
+                }, ">-0.5") 
+
+                .add(() => {
+                    performLightningRain(targetPosition); 
+                }, "+=1.0")
+
+                .to(ambientLight, { intensity: originalAmbientIntensity, duration: 2.0 }, "+=1.5")
+                .to(scene.background, { r: originalBgColor.r, g: originalBgColor.g, b: originalBgColor.b, duration: 2.0 }, "<");
+
+            }
+            else if (keyOrButton === 'KeyG' || keyOrButton === 'StarGun') {
+                skillName = 'Gomu Gomu no Star Gun';
+                
+                const direction = new CANNON.Vec3(targetPosition.x - playerBody.position.x, 0, targetPosition.z - playerBody.position.z);
+                direction.normalize();
+                const impulseStrength = 35;
+
+                gsap.timeline()
+                    .to(playerMesh.rotation, { y: playerMesh.rotation.y + Math.PI * 6, duration: 0.6, ease: "power2.inOut" }) 
+                    .add(() => {
+                        createLightningStrike(lightningPos, 0.3); 
+                        const damage = target.isCar ? 100 : 25; 
+                        applyDamage(target, damage);
+
+                        if (target.isEnemy) {
+                            targetBody.applyImpulse(new CANNON.Vec3(direction.x * impulseStrength, 10, direction.z * impulseStrength), targetBody.position);
+                        }
+
+                        const starLight = new THREE.PointLight(0xffcc00, 10, 5);
+                        starLight.position.copy(targetPosition);
+                        starLight.position.y += 3;
+                        scene.add(starLight);
+
+                        gsap.to(starLight, { intensity: 0, duration: 0.5, onComplete: () => {
+                            scene.remove(starLight);
+                            starLight.dispose();
+                        }})
+                    })
+                    .to(playerMesh.rotation, { y: 0, duration: 0.2 });
+
+                showMessage(skillName, "A powerful, twisting hook that makes cartoon stars fly!", 4000);
+            }
+            else if (keyOrButton === 'Space') {
+                skillName = 'Gomu Gomu no Fusen';
+                const currentRadius = playerMesh.scale.x * playerInitialScale;
+                if (Math.abs(playerBody.position.y - currentRadius) < 0.1) {
+                    playerBody.velocity.y = jumpVelocity * 2; 
+                    isJumping = true;
+                    showMessage(skillName, "Buoyancy activated! Luffy ascends like a helium balloon.", 2000);
+                }
+            }
+        }
+
+        // --- HP BAR UI UPDATE ---
+        const tempVector = new THREE.Vector3();
+        function updateHPUi() {
+            // 1. Update Player HP UI
+            document.getElementById('player-current-hp').textContent = Math.ceil(playerCurrentHP);
+            if (playerCurrentHP <= 0) {
+                document.getElementById('player-hp-ui').textContent = "Luffy HP: DEFEATED!";
+            }
+
+            // 2. Update Enemy HP Bars 
+            enemies.forEach(enemy => {
+                const healthRatio = enemy.currentHP / enemy.maxHP;
+                const innerBar = enemy.hpElement.querySelector('.hp-bar');
+
+                if (enemy.currentHP <= 0 || !enemy.mesh.parent) {
+                    enemy.hpElement.style.opacity = '0';
+                    return;
+                } else {
+                    enemy.hpElement.style.opacity = '1';
+                }
+
+                tempVector.copy(enemy.mesh.position);
+                tempVector.project(camera);
+
+                const x = (tempVector.x * 0.5 + 0.5) * window.innerWidth;
+                const y = (-tempVector.y * 0.5 + 0.5) * window.innerHeight;
+
+                const offset = 60;
+
+                enemy.hpElement.style.transform = `translate(-50%, -50%) translate(${x}px, ${y - offset}px)`;
+                innerBar.style.width = `${healthRatio * 100}%`;
+            });
+        }
+        
+        // --- CAR AI LOGIC ---
+        function updateCarAI() {
+            const mapBoundary = 200; 
+            cars.forEach(car => {
+                if (car.isDestroyed) return;
+
+                const body = car.body;
+                const speed = car.speed;
+                
+                if (body.position.z > mapBoundary || body.position.z < -mapBoundary) {
+                    car.directionZ *= -1;
+                    body.position.z = car.directionZ > 0 ? -mapBoundary + 10 : mapBoundary - 10;
+                    body.position.x = Math.random() * 10 - 5; 
+                }
+
+                body.velocity.z = car.directionZ * speed;
+                
+                const targetRotation = car.directionZ > 0 ? 0 : Math.PI;
+                car.mesh.rotation.y = targetRotation; 
+                
+                car.mesh.position.copy(body.position);
+            });
+        }
+
+        // --- ENEMY AI LOGIC ---
+        function updateEnemyAI() {
+            const playerPos = playerBody.position;
+            const trackingSpeed = 1.5;
+            const stopDistanceSq = 10 * 10; 
+
+            enemies.forEach(enemy => {
+                if (enemy.currentHP <= 0) return; 
+
+                const enemyBody = enemy.body;
+                const enemyPos = enemyBody.position;
+
+                const dx = playerPos.x - enemyPos.x;
+                const dz = playerPos.z - enemyPos.z;
+                const distanceSq = dx * dx + dz * dz;
+
+                if (distanceSq > stopDistanceSq) {
+                    const direction = new CANNON.Vec3(dx, 0, dz);
+                    direction.normalize();
+
+                    enemyBody.velocity.x = direction.x * trackingSpeed;
+                    enemyBody.velocity.z = direction.z * trackingSpeed;
+                } else {
+                    enemyBody.velocity.x = 0;
+                    enemyBody.velocity.z = 0;
+                }
+                
+                // Simple Player-Enemy contact damage over time
+                if (distanceSq < 5 * 5 && !isCutsceneActive) {
+                    playerCurrentHP = Math.max(0, playerCurrentHP - 0.05); 
+                }
+            });
+
+            // Player Death Check
+            if (playerCurrentHP <= 0) {
+                if (!isCutsceneActive) {
+                    isCutsceneActive = true; 
+                    stats.deaths++;
+                    updateScoreboard();
+                    showMessage("DEFEATED!", "You were overcome! Respawning in 5 seconds...", 5000);
+                    
+                    setTimeout(() => {
+                        playerCurrentHP = playerMaxHP;
+                        playerBody.position.set(0, 5, 0); 
+                        playerBody.velocity.set(0, 0, 0);
+                        playerMesh.position.copy(playerBody.position); 
+                        isCutsceneActive = false;
+                        showMessage("Respawned!", "Get back in the fight!", 3000);
+                    }, 5000);
+                }
+            }
+        }
+
+        const timeStep = 1 / 60; 
+        let lastTime = 0;
+
+        // --- ANIMATION LOOP ---
+        function animate(time) {
+            requestAnimationFrame(animate);
+
+            if (!isGameActive) {
+                renderer.render(scene, camera);
+                return; 
+            }
+
+            if (!lastTime) lastTime = time;
+            const dt = (time - lastTime) / 1000;
+            lastTime = time;
+
+            // 1. Update Physics World
+            world.step(timeStep, dt);
+            
+            // 2. Update Particles (New step)
+            updateParticles(dt); 
+
+            // 3. Apply Player Controls & AI
+            let velocityX = 0;
+            let velocityZ = 0;
+
+            const currentRadius = playerMesh.scale.x * playerInitialScale;
+            const isGrounded = Math.abs(playerBody.position.y - currentRadius) < 0.1;
+
+            if (!isCutsceneActive) {
+                let forward = new THREE.Vector3();
+                let right = new THREE.Vector3();
+                camera.getWorldDirection(forward);
+                forward.y = 0; 
+                forward.normalize();
+                right.crossVectors(forward, new THREE.Vector3(0, 1, 0)); 
+
+                if (keyState['KeyW']) {
+                    velocityX += forward.x * playerSpeed;
+                    velocityZ += forward.z * playerSpeed;
+                }
+                if (keyState['KeyS']) {
+                    velocityX -= forward.x * playerSpeed;
+                    velocityZ -= forward.z * playerSpeed;
+                }
+                if (keyState['KeyA']) {
+                    velocityX -= right.x * playerSpeed;
+                    velocityZ -= right.z * playerSpeed;
+                }
+                if (keyState['KeyD']) {
+                    velocityX += right.x * playerSpeed;
+                    velocityZ += right.z * playerSpeed;
+                }
+
+                if (keyState['Space'] && isGrounded) {
+                    playerBody.velocity.y = jumpVelocity;
+                    isJumping = true;
+                }
+
+                playerBody.velocity.x = velocityX;
+                playerBody.velocity.z = velocityZ;
+                
+                updateEnemyAI(); 
+                updateCarAI(); 
+            } else {
+                playerBody.velocity.x *= 0.8; 
+                playerBody.velocity.z *= 0.8;
+            }
+
+            // 4. Sync Meshes with Bodies
+            if (!isCutsceneActive) { 
+                playerMesh.position.copy(playerBody.position);
+                playerMesh.quaternion.copy(playerBody.quaternion);
+            }
+            
+            // Player Fall Respawn
+            if (playerBody.position.y < -10 && playerCurrentHP > 0) {
+                playerBody.position.set(0, 10, 0); 
+                playerBody.velocity.set(0, 0, 0);
+                playerMesh.position.copy(playerBody.position); 
+            }
+
+            for (const enemy of enemies) {
+                if (enemy.currentHP > 0) {
+                    enemy.mesh.position.copy(enemy.body.position);
+                    enemy.mesh.quaternion.copy(enemy.body.quaternion);
+                }
+                if (enemy.body.position.y < -100 && enemy.currentHP > 0) {
+                    enemy.body.position.set(enemy.initialPosition.x + (Math.random() * 5), 10, enemy.initialPosition.z + (Math.random() * 5)); 
+                    enemy.body.velocity.set(0, 0, 0);
+                }
+            }
+            
+            // 5. Update HP UI
+            updateHPUi();
+
+            // 6. Update Camera Position
+            if (!isCutsceneActive) {
+                const xOffset = cameraDistance * Math.sin(cameraAngle) * Math.sin(cameraHeight);
+                const yOffset = cameraDistance * Math.cos(cameraHeight);
+                const zOffset = cameraDistance * Math.cos(cameraAngle) * Math.sin(cameraHeight);
+
+                camera.position.set(
+                    playerMesh.position.x + xOffset,
+                    playerMesh.position.y + yOffset + 5,
+                    playerMesh.position.z + zOffset
+                );
+                camera.lookAt(playerMesh.position.x, playerMesh.position.y + 2, playerMesh.position.z);
+            }
+
+            // 7. Render Scene
+            renderer.render(scene, camera);
+        }
+
+        // Start the simulation when the window loads
+        window.onload = function () {
+            initScene();
+        }
+    </script>
+</body>
+</html>
